@@ -9,6 +9,7 @@ jobs:
         with: { python-version: "3.13" }
       - run: pip install ruff pytest
       - run: ruff check .
+      - run: ruff format --check .
       - run: pytest -q
       - uses: hashicorp/setup-terraform@v3
       - run: terraform fmt -check -recursive infra
