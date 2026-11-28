@@ -1,4 +1,4 @@
-"""Webhook de WhatsApp Cloud API (etapa 3: verificación, firma y eco).
+"""Webhook de WhatsApp Cloud API (etapa 4: verificación, firma, clasificación e idempotencia).
 
 Solo usa la biblioteca estándar + boto3 (incluido en el runtime de Lambda),
 así el paquete no tiene dependencias compiladas.
@@ -10,7 +10,11 @@ import hmac
 import json
 import logging
 import os
+import time
+import urllib.error
 import urllib.request
+
+from clasificador import SOLO_TEXTO, clasificar, formatear
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -45,12 +49,12 @@ def firma_valida(body: bytes, header: str | None, secret: str | None) -> bool:
     return hmac.compare_digest(esperado, header.removeprefix("sha256="))
 
 
-def enviar_texto(to: str, texto: str) -> None:
+def enviar_texto(to: str, texto: str) -> bool:
     token = get_param(os.environ["PARAM_META_TOKEN"])
     phone_id = get_param(os.environ["PARAM_META_PHONE_ID"])
     if not token or not phone_id:
         logger.warning("Meta no configurado; no se envía respuesta")
-        return
+        return False
     payload = {"messaging_product": "whatsapp", "to": to, "type": "text", "text": {"body": texto}}
     req = urllib.request.Request(
         GRAPH_URL.format(phone_id=phone_id),
@@ -58,8 +62,17 @@ def enviar_texto(to: str, texto: str) -> None:
         headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
         method="POST",
     )
-    with urllib.request.urlopen(req, timeout=8) as r:
-        logger.info("Respuesta enviada, status=%s", r.status)
+    try:
+        with urllib.request.urlopen(req, timeout=8) as r:
+            logger.info("Respuesta enviada, status=%s", r.status)
+            return True
+    except urllib.error.HTTPError as e:
+        # El cuerpo de error de Meta no contiene secretos: código y mensaje del problema.
+        detalle = e.read().decode(errors="replace")[:500]
+        logger.error("Meta rechazó el envío status=%s detalle=%s", e.code, detalle)
+    except (urllib.error.URLError, TimeoutError) as e:
+        logger.error("No se pudo contactar a Meta: %s", type(e).__name__)
+    return False
 
 
 def extraer_mensajes(data: dict) -> list[dict]:
@@ -89,9 +102,65 @@ def lambda_handler(event, context):
         return {"statusCode": 401, "body": "invalid signature"}
 
     for msg in extraer_mensajes(json.loads(body)):
-        # No se registra el contenido del mensaje (privacidad); solo metadatos.
-        logger.info("Mensaje recibido id=%s tipo=%s", msg.get("id"), msg.get("type"))
-        if msg.get("type") == "text":
-            enviar_texto(msg["from"], f"Eco: {msg['text']['body']}")
+        procesar(msg)
 
     return {"statusCode": 200, "body": "ok"}
+
+
+def registrar_si_nuevo(msg_id: str) -> bool:
+    """Escritura condicional: False si el mensaje ya se procesó (reintento de Meta)."""
+    import boto3
+    from botocore.exceptions import ClientError
+
+    try:
+        boto3.client("dynamodb").put_item(
+            TableName=os.environ["TABLE_NAME"],
+            Item={"message_id": {"S": msg_id}, "ttl": {"N": str(int(time.time()) + 7 * 86400)}},
+            ConditionExpression="attribute_not_exists(message_id)",
+        )
+        return True
+    except ClientError as e:
+        if e.response["Error"]["Code"] == "ConditionalCheckFailedException":
+            return False
+        raise
+
+
+def guardar_resultado(msg_id: str, tipo: str, resultado: dict) -> None:
+    import boto3
+
+    boto3.client("dynamodb").update_item(
+        TableName=os.environ["TABLE_NAME"],
+        Key={"message_id": {"S": msg_id}},
+        UpdateExpression="SET tipo = :t, veredicto = :v, latencia_ms = :l, respaldo = :r, enviado = :e",
+        ExpressionAttributeValues={
+            ":t": {"S": tipo},
+            ":v": {"S": resultado.get("veredicto", "-")},
+            ":l": {"N": str(resultado.get("latencia_ms", 0))},
+            ":r": {"BOOL": bool(resultado.get("respaldo", False))},
+            ":e": {"BOOL": bool(resultado.get("enviado", False))},
+        },
+    )
+
+
+def procesar(msg: dict) -> None:
+    msg_id, tipo = msg.get("id", ""), msg.get("type", "")
+    # No se registra el contenido del mensaje (privacidad); solo metadatos.
+    logger.info("Mensaje recibido id=%s tipo=%s", msg_id, tipo)
+    if not registrar_si_nuevo(msg_id):
+        logger.info("Duplicado ignorado id=%s", msg_id)
+        return
+    if tipo != "text":
+        enviar_texto(msg["from"], SOLO_TEXTO)
+        guardar_resultado(msg_id, tipo, {"veredicto": "no_texto"})
+        return
+    api_key = get_param(os.environ["PARAM_ANTHROPIC_KEY"]) or ""
+    resultado = clasificar(msg["text"]["body"], api_key, os.environ["MODEL"])
+    logger.info(
+        "Veredicto id=%s veredicto=%s latencia_ms=%s respaldo=%s",
+        msg_id,
+        resultado["veredicto"],
+        resultado["latencia_ms"],
+        resultado["respaldo"],
+    )
+    enviado = enviar_texto(msg["from"], formatear(resultado))
+    guardar_resultado(msg_id, tipo, dict(resultado, enviado=enviado))

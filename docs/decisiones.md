@@ -9,3 +9,7 @@
 | 5 | API key de Claude en SSM (SecureString) | Plazo de entrega; WIF requiere configurar federación saliente en IAM y reglas en Claude Console | Workload Identity Federation (sin secretos de larga duración), diferido post-entrega |
 | 6 | Llamadas HTTP con biblioteca estándar (urllib), sin SDKs | Evita dependencias compiladas al empaquetar desde Windows | SDK `anthropic` empaquetado para Linux |
 | 7 | Throttling en API Gateway (10 rps, ráfaga 20) | Limita costo y abuso del endpoint público | Sin límite |
+| 8 | Salida de Claude por tool use con `tool_choice` forzado | JSON siempre válido según esquema; si falla, veredicto 🟡 por defecto | Pedir JSON en texto libre y parsearlo |
+| 9 | Idempotencia con escritura condicional en DynamoDB (llave = ID de mensaje de Meta) | Meta reintenta webhooks; evita responder dos veces | Sin control de duplicados |
+| 10 | Procesamiento síncrono en la Lambda | Suficiente para la demo (< 10 s) | Cola SQS + Lambda consumidora (previsto para el piloto) |
+| 11 | El texto del mensaje se trata como dato, no como instrucción | Mitiga prompt injection dentro de mensajes de estafa | Sin delimitación |
