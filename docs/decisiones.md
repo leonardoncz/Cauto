@@ -15,3 +15,5 @@
 | 11 | El texto del mensaje se trata como dato, no como instrucción | Mitiga prompt injection dentro de mensajes de estafa | Sin delimitación |
 | 12 | Vínculo usuario→familiar como JSON en SSM (prototipo) | Simula el onboarding del Plan Familia; los números son datos personales y quedan cifrados | Vinculación por mensaje y tabla en DynamoDB (MVP) |
 | 13 | La alerta al familiar no incluye el mensaje original | Minimiza datos personales; basta con las señales y la sugerencia de llamar | Reenviar el mensaje completo |
+| 14 | Mensajes reenviados (`context.forwarded`) nunca se tratan como saludo | Regla determinística que no depende del modelo; corrige el caso 14 de la evaluación v1 | Confiar solo en el prompt |
+| 15 | Temperatura por defecto; estabilidad medida con varias corridas de la evaluación | `temperature = 0` fue rechazado por la API (el modelo razona por defecto) | `temperature = 0` con razonamiento desactivado (no verificado) |

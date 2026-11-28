@@ -38,7 +38,10 @@ datos, claves, códigos ni acciones urgentes, y no trae enlaces.
 - Regla de prudencia: si el mensaje pide dinero, un pago, una transferencia o un Yape/Plin, el veredicto \
 es como mínimo "sospechoso", aunque el contexto parezca familiar o cotidiano. En ese caso la acción debe \
 sugerir confirmar el pedido llamando al número que ya tenía guardado de esa persona.
-- "no_aplica": el usuario no reenvió un mensaje, solo saluda o pregunta qué haces.
+- "no_aplica": SOLO cuando el texto está claramente dirigido a ti, Cauto: un saludo corto ("hola", \
+"buenas"), un emoji suelto o una pregunta sobre cómo funcionas. Si el texto parece venir de otra persona \
+(alguien se presenta, dice que le pasaron el número, pide algo, ofrece algo o habla de un tercero), \
+NO es "no_aplica": analízalo. Ante la duda, analízalo.
 - Estilo: español sencillo, trato de "usted", tono serio y calmado, sin exclamaciones ni alarmismo, \
 sin tecnicismos.
 - Nunca afirmes con certeza absoluta. No escribas "es una estafa" ni "es seguro"; usa formas como \
@@ -50,6 +53,9 @@ No afirmes como hecho cómo operan bancos, el Estado u otras entidades; si lo me
 - Cuando el mensaje mencione una entidad (banco, Estado, empresa, familiar), la acción debe sugerir \
 verificar por un canal oficial o conocido: la app oficial, el número impreso en su tarjeta, gob.pe, \
 o el número que ya tenía guardado del familiar. Nunca uses un enlace o número que venga en el mensaje.
+- Fidelidad: todo lo que digas del mensaje debe ser cierto. No digas que algo falta (enlaces, pedidos \
+de dinero, datos) si aparece en el mensaje. No menciones personas o relaciones (familiar, hijo, banco) \
+que el mensaje no nombra.
 - "motivo": UNA frase corta con las señales concretas que viste en el mensaje (sin repetir el veredicto). \
 Menciona siempre los pedidos de dinero o datos si los hay; nunca digas que algo no aparece si sí aparece. \
 Empieza en minúscula, salvo nombres propios (por ejemplo "pide dinero urgente..." o "BCP no envía...").
@@ -78,8 +84,11 @@ RESPALDO = {
 }
 
 
-def clasificar(texto: str, api_key: str, model: str, timeout: float = 9.0) -> dict:
-    """Devuelve {veredicto, motivo, accion, latencia_ms, respaldo}."""
+def clasificar(texto: str, api_key: str, model: str, timeout: float = 9.0, reenviado: bool = False) -> dict:
+    """Devuelve {veredicto, motivo, accion, latencia_ms, respaldo}.
+
+    Si el mensaje llegó reenviado por WhatsApp, nunca se trata como saludo al bot.
+    """
     inicio = time.monotonic()
     payload = {
         "model": model,
@@ -87,7 +96,7 @@ def clasificar(texto: str, api_key: str, model: str, timeout: float = 9.0) -> di
         "system": SYSTEM,
         "tools": [TOOL],
         "tool_choice": {"type": "tool", "name": TOOL["name"]},
-        "messages": [{"role": "user", "content": f"<mensaje>\n{texto[:4000]}\n</mensaje>"}],
+        "messages": [{"role": "user", "content": _contenido(texto, reenviado)}],
     }
     req = urllib.request.Request(
         API_URL,
@@ -100,11 +109,30 @@ def clasificar(texto: str, api_key: str, model: str, timeout: float = 9.0) -> di
             data = json.loads(r.read())
         resultado = _extraer(data)
         resultado["respaldo"] = False
+        if reenviado and resultado["veredicto"] == "no_aplica":
+            # Regla determinística: un mensaje reenviado siempre viene de un tercero.
+            resultado = dict(RESPALDO_REENVIADO, respaldo=False)
+    except urllib.error.HTTPError as e:
+        detalle = e.read().decode(errors="replace")[:300]
+        logger.warning("Clasificación falló (HTTP %s), se usa respaldo: %s", e.code, detalle)
+        resultado = dict(RESPALDO, respaldo=True)
     except (urllib.error.URLError, TimeoutError, ValueError, KeyError) as e:
         logger.warning("Clasificación falló, se usa respaldo: %s", type(e).__name__)
         resultado = dict(RESPALDO, respaldo=True)
     resultado["latencia_ms"] = int((time.monotonic() - inicio) * 1000)
     return resultado
+
+
+RESPALDO_REENVIADO = {
+    "veredicto": "sospechoso",
+    "motivo": "es un mensaje reenviado de otra persona y no tiene información suficiente para evaluarlo.",
+    "accion": "no responda con datos ni dinero; si conoce a quien lo envió, confírmelo por su número de siempre.",
+}
+
+
+def _contenido(texto: str, reenviado: bool) -> str:
+    nota = "El usuario REENVIÓ este mensaje desde otro chat; viene de un tercero.\n" if reenviado else ""
+    return f"{nota}<mensaje>\n{texto[:4000]}\n</mensaje>"
 
 
 def _extraer(data: dict) -> dict:
