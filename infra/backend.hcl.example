@@ -1,0 +1,2 @@
+# Copiar como backend.hcl y reemplazar <ACCOUNT_ID>
+bucket = "cauto-tfstate-<ACCOUNT_ID>"

@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 build/
 *.zip
+.terraform.lock.hcl.bak
+infra/backend.hcl
