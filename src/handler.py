@@ -14,7 +14,7 @@ import time
 import urllib.error
 import urllib.request
 
-from clasificador import SOLO_TEXTO, clasificar, formatear
+from clasificador import SOLO_TEXTO, clasificar, formatear, formatear_alerta
 
 logger = logging.getLogger()
 logger.setLevel(logging.INFO)
@@ -75,6 +75,18 @@ def enviar_texto(to: str, texto: str) -> bool:
     return False
 
 
+def familiar_de(numero: str) -> str | None:
+    """Vínculo usuario → familiar (prototipo: JSON en SSM; en el MVP, tabla de vínculos)."""
+    crudo = get_param(os.environ["PARAM_VINCULOS"])
+    if not crudo:
+        return None
+    try:
+        return json.loads(crudo).get(numero)
+    except ValueError:
+        logger.error("Parámetro de vínculos con JSON inválido")
+        return None
+
+
 def extraer_mensajes(data: dict) -> list[dict]:
     mensajes = []
     for entry in data.get("entry", []):
@@ -131,13 +143,14 @@ def guardar_resultado(msg_id: str, tipo: str, resultado: dict) -> None:
     boto3.client("dynamodb").update_item(
         TableName=os.environ["TABLE_NAME"],
         Key={"message_id": {"S": msg_id}},
-        UpdateExpression="SET tipo = :t, veredicto = :v, latencia_ms = :l, respaldo = :r, enviado = :e",
+        UpdateExpression="SET tipo = :t, veredicto = :v, latencia_ms = :l, respaldo = :r, enviado = :e, alerta = :a",
         ExpressionAttributeValues={
             ":t": {"S": tipo},
             ":v": {"S": resultado.get("veredicto", "-")},
             ":l": {"N": str(resultado.get("latencia_ms", 0))},
             ":r": {"BOOL": bool(resultado.get("respaldo", False))},
             ":e": {"BOOL": bool(resultado.get("enviado", False))},
+            ":a": {"BOOL": bool(resultado.get("alerta", False))},
         },
     )
 
@@ -163,4 +176,12 @@ def procesar(msg: dict) -> None:
         resultado["respaldo"],
     )
     enviado = enviar_texto(msg["from"], formatear(resultado))
-    guardar_resultado(msg_id, tipo, dict(resultado, enviado=enviado))
+    alerta = False
+    if resultado["veredicto"] == "estafa":
+        familiar = familiar_de(msg["from"])
+        if familiar:
+            alerta = enviar_texto(familiar, formatear_alerta(msg["from"], resultado))
+            logger.info("Alerta al familiar id=%s enviada=%s", msg_id, alerta)
+        else:
+            logger.info("Sin familiar vinculado id=%s", msg_id)
+    guardar_resultado(msg_id, tipo, dict(resultado, enviado=enviado, alerta=alerta))

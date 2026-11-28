@@ -12,6 +12,7 @@ PARAMS = {
     "/cauto/meta_access_token": None,
     "/cauto/meta_phone_number_id": None,
     "/cauto/anthropic_api_key": "k",
+    "/cauto/vinculos": '{"51999999999": "51988888888"}',
 }
 
 
@@ -22,6 +23,7 @@ def entorno(monkeypatch):
     monkeypatch.setenv("PARAM_META_TOKEN", "/cauto/meta_access_token")
     monkeypatch.setenv("PARAM_META_PHONE_ID", "/cauto/meta_phone_number_id")
     monkeypatch.setenv("PARAM_ANTHROPIC_KEY", "/cauto/anthropic_api_key")
+    monkeypatch.setenv("PARAM_VINCULOS", "/cauto/vinculos")
     monkeypatch.setenv("MODEL", "claude-haiku-5-5")
     monkeypatch.setenv("TABLE_NAME", "t")
     monkeypatch.setattr(handler, "get_param", lambda n: PARAMS.get(n))
@@ -98,8 +100,26 @@ def test_texto_recibe_veredicto(espias):
     enviados, guardados = espias
     body = webhook(TEXTO)
     assert handler.lambda_handler(post_event(body, firmar(body)), None)["statusCode"] == 200
-    assert len(enviados) == 1 and enviados[0][1].startswith("🔴")
+    assert enviados[0][0] == "51999999999" and enviados[0][1].startswith("🔴")
     assert guardados[0][2]["veredicto"] == "estafa"
+
+
+def test_estafa_alerta_al_familiar(espias):
+    enviados, guardados = espias
+    body = webhook(TEXTO)
+    handler.lambda_handler(post_event(body, firmar(body)), None)
+    assert len(enviados) == 2
+    assert enviados[1][0] == "51988888888" and "terminado en 999" in enviados[1][1]
+    assert "hola mamá" not in enviados[1][1]  # no reenvía el mensaje original
+    assert guardados[0][2]["alerta"] is True
+
+
+def test_sin_vinculo_no_alerta(espias, monkeypatch):
+    enviados, guardados = espias
+    monkeypatch.setitem(PARAMS, "/cauto/vinculos", None)
+    body = webhook(TEXTO)
+    handler.lambda_handler(post_event(body, firmar(body)), None)
+    assert len(enviados) == 1 and guardados[0][2]["alerta"] is False
 
 
 def test_reintento_de_meta_no_responde_dos_veces(espias):
@@ -107,7 +127,7 @@ def test_reintento_de_meta_no_responde_dos_veces(espias):
     body = webhook(TEXTO)
     handler.lambda_handler(post_event(body, firmar(body)), None)
     handler.lambda_handler(post_event(body, firmar(body)), None)
-    assert len(enviados) == 1
+    assert len(enviados) == 2  # respuesta + alerta, una sola vez
 
 
 def test_no_texto_pide_copiar(espias):

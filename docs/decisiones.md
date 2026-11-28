@@ -13,3 +13,5 @@
 | 9 | Idempotencia con escritura condicional en DynamoDB (llave = ID de mensaje de Meta) | Meta reintenta webhooks; evita responder dos veces | Sin control de duplicados |
 | 10 | Procesamiento síncrono en la Lambda | Suficiente para la demo (< 10 s) | Cola SQS + Lambda consumidora (previsto para el piloto) |
 | 11 | El texto del mensaje se trata como dato, no como instrucción | Mitiga prompt injection dentro de mensajes de estafa | Sin delimitación |
+| 12 | Vínculo usuario→familiar como JSON en SSM (prototipo) | Simula el onboarding del Plan Familia; los números son datos personales y quedan cifrados | Vinculación por mensaje y tabla en DynamoDB (MVP) |
+| 13 | La alerta al familiar no incluye el mensaje original | Minimiza datos personales; basta con las señales y la sugerencia de llamar | Reenviar el mensaje completo |

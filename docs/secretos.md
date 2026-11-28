@@ -9,6 +9,7 @@ Se cargan con la CLI, nunca con Terraform ni en el repo.
 | `/cauto/meta_app_secret` | App secret (firma del webhook) | Cuando Meta esté listo |
 | `/cauto/meta_verify_token` | Token propio para la verificación GET | Etapa 3 |
 | `/cauto/meta_phone_number_id` | Phone number ID (no es secreto, se guarda junto al resto) | Cuando Meta esté listo |
+| `/cauto/vinculos` | JSON `{"<número usuario>": "<número familiar>"}` (datos personales) | Etapa 5 |
 | `/cauto/webrisk_api_key` | API key de Google Web Risk | Opcional |
 
 Carga (PowerShell), sin que el valor quede en el historial:
