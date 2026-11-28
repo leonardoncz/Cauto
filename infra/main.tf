@@ -42,5 +42,6 @@ locals {
     PARAM_META_TOKEN      = "${local.param_prefix}/meta_access_token"
     PARAM_META_PHONE_ID   = "${local.param_prefix}/meta_phone_number_id"
     PARAM_ANTHROPIC_KEY   = "${local.param_prefix}/anthropic_api_key"
+    PARAM_VINCULOS        = "${local.param_prefix}/vinculos"
   }
 }

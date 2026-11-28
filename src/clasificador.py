@@ -145,3 +145,14 @@ def formatear(resultado: dict) -> str:
     if resultado["veredicto"] == "seguro":
         partes.append(CIERRE_SEGURO)
     return "\n\n".join(partes)
+
+
+def formatear_alerta(numero_usuario: str, resultado: dict) -> str:
+    """Aviso al familiar. Solo muestra los últimos 3 dígitos del usuario, no el mensaje original."""
+    return (
+        "⚠️ *Aviso de Cauto*\n\n"
+        f"La persona que usted acompaña (número terminado en {numero_usuario[-3:]}) acaba de consultarme "
+        "un mensaje que muy probablemente es una estafa.\n\n"
+        f"*Señales:* {resultado['motivo']}\n\n"
+        "👉 Le sugerimos llamarla ahora para confirmar que no haya enviado dinero ni datos."
+    )
