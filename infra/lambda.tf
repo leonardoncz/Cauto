@@ -17,7 +17,7 @@ resource "aws_iam_role" "lambda" {
   })
 }
 
-# Mínimo privilegio: escribir sus propios logs y leer solo /cauto/*.
+# Mínimo privilegio: sus propios logs, su tabla y solo los parámetros /cauto/*.
 resource "aws_iam_role_policy" "lambda" {
   name = "${local.name}-policy"
   role = aws_iam_role.lambda.id
@@ -28,6 +28,11 @@ resource "aws_iam_role_policy" "lambda" {
         Effect   = "Allow"
         Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
         Resource = "${aws_cloudwatch_log_group.lambda.arn}:*"
+      },
+      {
+        Effect   = "Allow"
+        Action   = ["dynamodb:PutItem", "dynamodb:UpdateItem"]
+        Resource = aws_dynamodb_table.consultas.arn
       },
       {
         Effect   = "Allow"
@@ -50,11 +55,14 @@ resource "aws_lambda_function" "webhook" {
   handler          = "handler.lambda_handler"
   filename         = data.archive_file.lambda.output_path
   source_code_hash = data.archive_file.lambda.output_base64sha256
-  timeout          = 15
+  timeout          = 20
   memory_size      = 256
 
   environment {
-    variables = local.params
+    variables = merge(local.params, {
+      MODEL      = var.model
+      TABLE_NAME = aws_dynamodb_table.consultas.name
+    })
   }
 
   depends_on = [aws_cloudwatch_log_group.lambda]

@@ -23,6 +23,11 @@ variable "region" {
   default = "us-east-1"
 }
 
+variable "model" {
+  type    = string
+  default = "claude-haiku-5-5"
+}
+
 data "aws_caller_identity" "current" {}
 
 locals {
