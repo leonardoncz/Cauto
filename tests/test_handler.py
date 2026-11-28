@@ -45,7 +45,7 @@ def espias(monkeypatch):
     monkeypatch.setattr(
         handler,
         "clasificar",
-        lambda texto, key, model: {
+        lambda texto, key, model, reenviado=False: {
             "veredicto": "estafa",
             "motivo": "Pide dinero urgente.",
             "accion": "No pague.",

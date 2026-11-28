@@ -33,7 +33,7 @@ def main() -> None:
     key = os.environ["ANTHROPIC_API_KEY"]
     filas = []
     for c in casos:
-        r = clasificar(c["texto"], key, MODEL)
+        r = clasificar(c["texto"], key, MODEL, reenviado=c.get("reenviado", False))
         filas.append(dict(c, obtenido=r["veredicto"], latencia_ms=r["latencia_ms"], respaldo=r["respaldo"]))
         marca = "OK " if r["veredicto"] in c["aceptables"] else "XX "
         print(f"{marca}#{c['id']:>2} {c['categoria']:<32} esperado={c['esperado']:<10} obtenido={r['veredicto']}")

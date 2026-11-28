@@ -167,7 +167,8 @@ def procesar(msg: dict) -> None:
         guardar_resultado(msg_id, tipo, {"veredicto": "no_texto"})
         return
     api_key = get_param(os.environ["PARAM_ANTHROPIC_KEY"]) or ""
-    resultado = clasificar(msg["text"]["body"], api_key, os.environ["MODEL"])
+    reenviado = bool(msg.get("context", {}).get("forwarded") or msg.get("context", {}).get("frequently_forwarded"))
+    resultado = clasificar(msg["text"]["body"], api_key, os.environ["MODEL"], reenviado=reenviado)
     logger.info(
         "Veredicto id=%s veredicto=%s latencia_ms=%s respaldo=%s",
         msg_id,
